@@ -1,0 +1,645 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>Battle Towers: Mobile</title>
+    <!-- Подключаем кибер-шрифт -->
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&display=swap" rel="stylesheet">
+    <style>
+        body { 
+            margin: 0; 
+            overflow: hidden; 
+            background-color: #020205; 
+            font-family: 'Orbitron', sans-serif; 
+            user-select: none; 
+            -webkit-user-select: none; /* Для iPhone */
+            touch-action: none; /* ВАЖНО: Отключает скролл и зум пальцами */
+        }
+        
+        /* UI СЛОИ */
+        .screen {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            background: radial-gradient(circle, rgba(20,20,30,0.95) 0%, rgba(0,0,0,0.98) 100%);
+            color: white;
+            z-index: 100;
+            transition: opacity 0.5s;
+            backdrop-filter: blur(8px);
+        }
+
+        .hidden { opacity: 0; pointer-events: none; }
+
+        h1 { 
+            font-size: 12vw; /* Адаптивный размер */
+            margin-bottom: 20px; 
+            text-transform: uppercase; 
+            letter-spacing: 4px; 
+            background: linear-gradient(to right, #00ffff, #0066ff);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            text-shadow: 0 0 30px rgba(0, 255, 255, 0.3);
+            font-weight: 900;
+            text-align: center;
+            line-height: 1;
+        }
+        
+        /* Кнопки адаптированы под палец */
+        button {
+            padding: 25px 50px;
+            font-size: 24px;
+            background: rgba(0, 255, 255, 0.1);
+            border: 2px solid #00ffff;
+            color: #00ffff;
+            font-weight: bold;
+            cursor: pointer;
+            margin-top: 30px;
+            font-family: 'Orbitron', sans-serif;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+            position: relative;
+            overflow: hidden;
+            clip-path: polygon(10% 0, 100% 0, 100% 70%, 90% 100%, 0 100%, 0 30%);
+            -webkit-tap-highlight-color: transparent;
+        }
+        
+        button:active { transform: scale(0.95); background: rgba(0, 255, 255, 0.3); }
+
+        #game-ui {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 10;
+        }
+
+        #top-bar {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            padding: 15px;
+        }
+
+        #level-indicator {
+            background: rgba(0, 0, 0, 0.7);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            padding: 8px 20px;
+            border-radius: 20px;
+            color: #ccc;
+            font-size: 18px;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+
+        /* Кнопка полного экрана */
+        #fullscreen-btn {
+            pointer-events: auto;
+            background: rgba(0,0,0,0.7);
+            border: 1px solid #fff;
+            color: #fff;
+            width: 40px; height: 40px;
+            display: flex; justify-content: center; align-items: center;
+            font-size: 20px;
+            border-radius: 8px;
+            padding: 0; margin: 0;
+            clip-path: none;
+        }
+
+        /* Метки над башнями */
+        .tower-hud {
+            position: absolute;
+            pointer-events: none;
+            transform: translate(-50%, -50%);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            transition: top 0.1s, left 0.1s;
+        }
+
+        .tower-count {
+            color: white;
+            font-weight: 700;
+            font-size: 24px; /* Крупнее для телефона */
+            text-shadow: 0 0 5px #000;
+            margin-bottom: 6px;
+        }
+
+        .health-bar-bg {
+            width: 60px; /* Шире */
+            height: 8px;
+            background: rgba(0,0,0,0.8);
+            border-radius: 4px;
+            overflow: hidden;
+            border: 1px solid rgba(255,255,255,0.3);
+        }
+
+        .health-bar-fill {
+            height: 100%;
+            width: 50%;
+            background: #fff;
+            box-shadow: 0 0 5px currentColor;
+            transition: width 0.2s;
+        }
+
+        .pop { animation: popAnim 0.2s; }
+        @keyframes popAnim { 50% { transform: scale(1.4); color: #fff; } }
+    </style>
+</head>
+<body>
+
+    <!-- ГЛАВНОЕ МЕНЮ -->
+    <div id="main-menu" class="screen">
+        <h1>Cyber<br>Towers</h1>
+        <div style="color: #888; margin-bottom: 20px; font-size: 16px; text-align: center;">TAP & DRAG TO ATTACK</div>
+        <button onclick="startGame()">START MISSION</button>
+    </div>
+
+    <!-- ЭКРАН ЗАВЕРШЕНИЯ -->
+    <div id="end-screen" class="screen hidden">
+        <h1 id="end-title" style="font-size: 14vw;">VICTORY</h1>
+        <button onclick="nextLevel()" id="next-btn">NEXT SECTOR</button>
+        <button onclick="restartLevel()" id="restart-btn" style="display:none; border-color: #ff0044; color: #ff0044;">RETRY</button>
+    </div>
+
+    <!-- HUD -->
+    <div id="game-ui">
+        <div id="top-bar">
+            <div id="level-indicator">SECTOR 01</div>
+            <button id="fullscreen-btn" onclick="toggleFullScreen()">⛶</button>
+        </div>
+    </div>
+
+    <!-- Three.js -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+
+    <script>
+        // --- КОНФИГУРАЦИЯ ---
+        const CONFIG = {
+            colors: {
+                player: 0x00f0ff,
+                enemy: 0xff0055,
+                neutral: 0x555555,
+                ground: 0x080808,
+                highlight: 0xffffff,
+                grid: 0x1a1a1a
+            },
+            spawnRate: 700,
+            unitSpeed: 8
+        };
+
+        // --- УРОВНИ ---
+        const LEVELS = [
+            { towers: [{x:-12,z:12,type:'player',count:10}, {x:12,z:-12,type:'enemy',count:10}, {x:0,z:0,type:'neutral',count:5}], obstacles: 10 },
+            { towers: [{x:-15,z:0,type:'player',count:20}, {x:15,z:0,type:'enemy',count:20}, {x:0,z:-12,type:'neutral',count:15}, {x:0,z:12,type:'neutral',count:15}], obstacles: 15 },
+            { towers: [{x:0,z:18,type:'player',count:40}, {x:0,z:-18,type:'enemy',count:40}, {x:12,z:0,type:'neutral',count:20}, {x:-12,z:0,type:'neutral',count:20}, {x:0,z:0,type:'neutral',count:50}], obstacles: 20 },
+            { towers: [{x:0,z:22,type:'player',count:25}, {x:0,z:-22,type:'enemy',count:25}, {x:0,z:0,type:'neutral',count:30}, {x:-18,z:0,type:'neutral',count:15}, {x:18,z:0,type:'neutral',count:15}], obstacles: 12 },
+            { towers: [{x:-15,z:15,type:'player',count:30}, {x:15,z:-15,type:'enemy',count:30}, {x:-5,z:5,type:'neutral',count:10}, {x:5,z:-5,type:'neutral',count:10}, {x:-15,z:-15,type:'neutral',count:20}, {x:15,z:15,type:'neutral',count:20}, {x:0,z:0,type:'neutral',count:60}], obstacles: 8 }
+        ];
+
+        // --- ГЛОБАЛЬНЫЕ ---
+        let scene, camera, renderer;
+        let towers = [], units = [], particles = [], scenery = [], backgroundParticles = [];
+        let raycaster, mouse;
+        let selectedTower = null, dragLine = null;
+        let isDragging = false;
+        let currentLevelIdx = 0;
+        let isGameRunning = false;
+        let audioCtx = null;
+
+        // --- ЗВУК ---
+        const Sound = {
+            init: () => { 
+                try {
+                    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)(); 
+                    if (audioCtx.state === 'suspended') audioCtx.resume();
+                } catch(e) { console.log("Audio error", e); }
+            },
+            play: (type) => {
+                if (!audioCtx) return;
+                if (audioCtx.state === 'suspended') audioCtx.resume(); // Пробуем разбудить
+
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+                const now = audioCtx.currentTime;
+                
+                // Используем linearRamp вместо exponential для надежности на мобильных
+                if (type === 'select') {
+                    osc.type = 'sine'; 
+                    osc.frequency.setValueAtTime(800, now); osc.frequency.linearRampToValueAtTime(1200, now + 0.1);
+                    gain.gain.setValueAtTime(0.1, now); gain.gain.linearRampToValueAtTime(0.001, now + 0.1);
+                    osc.start(now); osc.stop(now + 0.1);
+                } else if (type === 'shoot') {
+                    osc.type = 'triangle'; 
+                    osc.frequency.setValueAtTime(300, now); osc.frequency.linearRampToValueAtTime(100, now + 0.1);
+                    gain.gain.setValueAtTime(0.05, now); gain.gain.linearRampToValueAtTime(0.001, now + 0.1);
+                    osc.start(now); osc.stop(now + 0.1);
+                } else if (type === 'hit') {
+                    osc.type = 'sawtooth'; 
+                    osc.frequency.setValueAtTime(100, now); osc.frequency.linearRampToValueAtTime(50, now + 0.1);
+                    gain.gain.setValueAtTime(0.1, now); gain.gain.linearRampToValueAtTime(0.001, now + 0.1);
+                    osc.start(now); osc.stop(now + 0.1);
+                } else if (type === 'capture') {
+                    osc.type = 'square'; 
+                    osc.frequency.setValueAtTime(200, now); osc.frequency.linearRampToValueAtTime(600, now + 0.3);
+                    gain.gain.setValueAtTime(0.1, now); gain.gain.linearRampToValueAtTime(0.001, now + 0.3);
+                    osc.start(now); osc.stop(now + 0.3);
+                }
+            }
+        };
+
+        // --- INIT ---
+        window.onload = () => {
+            initThreeJS();
+            animate();
+            setInterval(gameLogicTick, CONFIG.spawnRate);
+            setInterval(enemyAI, 2000);
+        };
+
+        function initThreeJS() {
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x020205);
+            scene.fog = new THREE.Fog(0x020205, 30, 90);
+
+            const aspect = window.innerWidth / window.innerHeight;
+            const d = 35; // Чуть отдалили камеру для мобильных экранов
+            camera = new THREE.OrthographicCamera(-d * aspect, d * aspect, d, -d, 1, 1000);
+            camera.position.set(30, 40, 30);
+            camera.lookAt(0, 0, 0);
+
+            renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.shadowMap.enabled = true;
+            renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2)); // Оптимизация
+            document.body.appendChild(renderer.domElement);
+
+            // Свет
+            const ambLight = new THREE.AmbientLight(0xffffff, 0.4);
+            scene.add(ambLight);
+            const dirLight = new THREE.DirectionalLight(0xffffff, 0.6);
+            dirLight.position.set(20, 50, 20);
+            dirLight.castShadow = true;
+            dirLight.shadow.mapSize.width = 1024; // Меньше текстура теней для скорости
+            dirLight.shadow.mapSize.height = 1024;
+            scene.add(dirLight);
+
+            // Окружение
+            const grid = new THREE.GridHelper(200, 100, CONFIG.colors.player, 0x111122);
+            grid.position.y = -0.01; scene.add(grid);
+            
+            const plane = new THREE.Mesh(
+                new THREE.PlaneGeometry(200, 200),
+                new THREE.MeshStandardMaterial({ color: 0x050508, roughness: 0.1, metalness: 0.5 })
+            );
+            plane.rotation.x = -Math.PI / 2; plane.position.y = -0.1; plane.receiveShadow = true;
+            scene.add(plane);
+
+            createStarfield();
+
+            const lineGeo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0,0,0), new THREE.Vector3(0,0,0)]);
+            dragLine = new THREE.Line(lineGeo, new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.5 }));
+            scene.add(dragLine);
+
+            raycaster = new THREE.Raycaster();
+            mouse = new THREE.Vector2();
+
+            setupInputs();
+        }
+
+        function createStarfield() {
+            const geometry = new THREE.BufferGeometry();
+            const vertices = [];
+            for (let i = 0; i < 300; i++) {
+                vertices.push((Math.random()-0.5)*150, Math.random()*50+10, (Math.random()-0.5)*150);
+            }
+            geometry.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
+            const material = new THREE.PointsMaterial({ color: 0x00ffff, size: 0.5, transparent: true, opacity: 0.6 });
+            scene.add(new THREE.Points(geometry, material));
+        }
+
+        function toggleFullScreen() {
+            if (!document.fullscreenElement) {
+                document.documentElement.requestFullscreen().catch(err => {});
+            } else {
+                if (document.exitFullscreen) document.exitFullscreen();
+            }
+        }
+
+        // --- GAMEPLAY ---
+        function startGame() {
+            Sound.init(); // Инициализация звука по клику
+            document.getElementById('main-menu').classList.add('hidden');
+            loadLevel(0);
+        }
+
+        function loadLevel(idx) {
+            currentLevelIdx = idx;
+            document.getElementById('level-indicator').innerText = `SECTOR 0${idx + 1}`;
+            document.getElementById('end-screen').classList.add('hidden');
+            clearLevel();
+            isGameRunning = true;
+            const level = LEVELS[idx];
+            level.towers.forEach(t => createTower(t.x, t.z, t.type, t.count));
+            for(let i=0; i<level.obstacles; i++) createCyberBuilding();
+        }
+
+        function clearLevel() {
+            towers.forEach(t => { scene.remove(t); if(t.userData.hud) t.userData.hud.remove(); });
+            towers = [];
+            units.forEach(u => scene.remove(u.mesh)); units = [];
+            scenery.forEach(s => scene.remove(s)); scenery = [];
+            particles.forEach(p => scene.remove(p.mesh)); particles = [];
+        }
+
+        function nextLevel() {
+            if (currentLevelIdx < LEVELS.length - 1) loadLevel(currentLevelIdx + 1);
+            else {
+                document.getElementById('end-screen').classList.add('hidden');
+                document.getElementById('main-menu').classList.remove('hidden');
+            }
+        }
+        function restartLevel() { loadLevel(currentLevelIdx); }
+
+        function gameOver(win) {
+            isGameRunning = false;
+            const screen = document.getElementById('end-screen');
+            const title = document.getElementById('end-title');
+            const nextBtn = document.getElementById('next-btn');
+            const restartBtn = document.getElementById('restart-btn');
+            screen.classList.remove('hidden');
+            if (win) {
+                title.innerText = "SECTOR CLEARED";
+                title.style.color = "#00f0ff";
+                title.style.textShadow = "0 0 20px #00f0ff";
+                Sound.play('capture');
+                nextBtn.style.display = "block";
+                restartBtn.style.display = "none";
+            } else {
+                title.innerText = "FAILURE";
+                title.style.color = "#ff0055";
+                title.style.textShadow = "0 0 20px #ff0055";
+                nextBtn.style.display = "none";
+                restartBtn.style.display = "block";
+            }
+        }
+
+        // --- OBJECTS ---
+        function createTower(x, z, type, count) {
+            const group = new THREE.Group();
+            group.position.set(x, 0, z);
+            const color = CONFIG.colors[type];
+            const isNeutral = type === 'neutral';
+
+            const base = new THREE.Mesh(new THREE.BoxGeometry(3, 1, 3), new THREE.MeshStandardMaterial({ color: 0x222222, roughness: 0.2 }));
+            base.position.y = 0.5; base.castShadow = true; base.receiveShadow = true; group.add(base);
+
+            const body = new THREE.Mesh(new THREE.BoxGeometry(2.2, 3.5, 2.2), new THREE.MeshStandardMaterial({ 
+                color: 0x111111, emissive: isNeutral ? 0x000000 : color, emissiveIntensity: isNeutral ? 0 : 0.4, roughness: 0.1 
+            }));
+            body.position.y = 2.75; body.castShadow = true; group.add(body);
+
+            const core = new THREE.Mesh(new THREE.BoxGeometry(1.2, 1.2, 1.2), new THREE.MeshBasicMaterial({ color: isNeutral ? 0x888888 : color }));
+            core.position.y = 5.5; 
+            core.add(new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(1.2,1.2,1.2)), new THREE.LineBasicMaterial({ color: 0xffffff })));
+            group.add(core);
+
+            const hud = document.createElement('div');
+            hud.className = 'tower-hud';
+            hud.innerHTML = `<div class="tower-count">${count}</div><div class="health-bar-bg"><div class="health-bar-fill" style="background-color: #${new THREE.Color(color).getHexString()}; width: ${Math.min(100, (count/60)*100)}%"></div></div>`;
+            document.body.appendChild(hud);
+
+            group.userData = { type: type, count: count, maxCount: 60, body: body, core: core, hud: hud, hudFill: hud.querySelector('.health-bar-fill'), hudCount: hud.querySelector('.tower-count') };
+            scene.add(group); towers.push(group);
+        }
+
+        function createCyberBuilding() {
+            const x = (Math.random()-0.5)*70; const z = (Math.random()-0.5)*70;
+            for(let t of towers) if(t.position.distanceTo(new THREE.Vector3(x,0,z)) < 8) return;
+            const h = 3+Math.random()*8; const w = 1+Math.random()*2;
+            const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, w), new THREE.MeshStandardMaterial({ color: 0x050510, roughness: 0.1, emissive: 0x001133, emissiveIntensity: 0.2 }));
+            mesh.position.set(x, h/2, z); mesh.castShadow = true; mesh.receiveShadow = true;
+            if(Math.random()>0.5) {
+                const strip = new THREE.Mesh(new THREE.BoxGeometry(w+0.1,0.2,w+0.1), new THREE.MeshBasicMaterial({color: Math.random()>0.5?0xff00ff:0x00ffff}));
+                strip.position.y = h/2-0.5; mesh.add(strip);
+            }
+            scene.add(mesh); scenery.push(mesh);
+        }
+
+        function createDrone(from, to, owner) {
+            const group = new THREE.Group(); group.position.copy(from.position); group.position.y = 5.5;
+            const color = CONFIG.colors[owner];
+            group.add(new THREE.Mesh(new THREE.OctahedronGeometry(0.3,0), new THREE.MeshBasicMaterial({color:0xffffff})));
+            group.add(new THREE.Mesh(new THREE.OctahedronGeometry(0.5,0), new THREE.MeshBasicMaterial({color:color, transparent:true, opacity:0.5, wireframe:true})));
+            const ring = new THREE.Mesh(new THREE.TorusGeometry(0.6,0.05,4,16), new THREE.MeshBasicMaterial({color:color}));
+            ring.rotation.x = Math.PI/2; group.add(ring);
+            scene.add(group);
+            
+            const tPos = to.position.clone(); tPos.x+=(Math.random()-0.5)*2; tPos.z+=(Math.random()-0.5)*2; tPos.y=2+Math.random()*2;
+            units.push({ mesh: group, ring: ring, targetPos: tPos, targetTower: to, owner: owner, speed: CONFIG.unitSpeed+Math.random() });
+        }
+
+        // --- LOGIC & ANIMATION ---
+        function gameLogicTick() {
+            if (!isGameRunning) return;
+            towers.forEach(t => {
+                const d = t.userData;
+                if (d.type !== 'neutral' && d.count < d.maxCount) {
+                    d.count++; updateHud(t);
+                }
+            });
+            checkWin();
+        }
+
+        function sendTroops(from, to) {
+            if (from === to) return;
+            const d = from.userData;
+            if (d.count < 2) return;
+            const amount = Math.floor(d.count / 2);
+            d.count -= amount; updateHud(from); Sound.play('shoot');
+            let sent = 0;
+            const int = setInterval(() => {
+                if (sent >= amount || !isGameRunning) { clearInterval(int); return; }
+                createDrone(from, to, d.type); sent++;
+            }, 80);
+        }
+
+        function enemyAI() {
+            if (!isGameRunning) return;
+            towers.filter(t => t.userData.type === 'enemy').forEach(atk => {
+                if (atk.userData.count > 15) {
+                    let target = null, minScore = 9999;
+                    towers.forEach(t => {
+                        if (t === atk) return;
+                        let score = t.userData.count + atk.position.distanceTo(t.position)*0.2;
+                        if (t.userData.type === 'neutral') score *= 0.6;
+                        if (t.userData.type === 'player') score *= 1.1;
+                        if (score < minScore) { minScore = score; target = t; }
+                    });
+                    if (target && Math.random()>0.3) sendTroops(atk, target);
+                }
+            });
+        }
+
+        function checkWin() {
+            const e = towers.filter(t => t.userData.type === 'enemy').length;
+            const p = towers.filter(t => t.userData.type === 'player').length;
+            if (e === 0 && units.filter(u=>u.owner==='enemy').length===0) setTimeout(()=>gameOver(true),1000);
+            else if (p === 0 && units.filter(u=>u.owner==='player').length===0) setTimeout(()=>gameOver(false),1000);
+        }
+
+        function updateHud(t) {
+            const d = t.userData;
+            d.hudCount.innerText = d.count;
+            d.hudFill.style.width = Math.min(100, (d.count / d.maxCount) * 100) + '%';
+            d.hudCount.classList.remove('pop'); void d.hudCount.offsetWidth; d.hudCount.classList.add('pop');
+        }
+
+        function updateVisuals(t, type) {
+            const d = t.userData; const color = CONFIG.colors[type]; const isNeutral = type==='neutral';
+            d.type = type;
+            d.body.material.emissive.setHex(isNeutral ? 0x000000 : color);
+            d.body.material.emissiveIntensity = isNeutral ? 0 : 0.5;
+            d.core.material.color.setHex(isNeutral ? 0x888888 : color);
+            d.hudFill.style.backgroundColor = '#' + new THREE.Color(color).getHexString();
+        }
+
+        function animate() {
+            requestAnimationFrame(animate);
+            const delta = 0.016;
+
+            towers.forEach(t => {
+                const d = t.userData;
+                d.core.rotation.x += delta; d.core.rotation.y += delta;
+                const pos = t.position.clone(); pos.y += 6.5; pos.project(camera);
+                const x = (pos.x * .5 + .5) * window.innerWidth;
+                const y = (-(pos.y * .5) + .5) * window.innerHeight;
+                d.hud.style.left = x + 'px'; d.hud.style.top = y + 'px';
+                d.body.scale.setScalar(t === selectedTower ? 1.05 : 1);
+            });
+
+            for (let i = units.length - 1; i >= 0; i--) {
+                const u = units[i];
+                u.mesh.position.add(new THREE.Vector3().subVectors(u.targetPos, u.mesh.position).normalize().multiplyScalar(u.speed * delta));
+                u.ring.rotation.z += 0.2;
+                if (u.mesh.position.distanceTo(u.targetPos) < 0.5) {
+                    hitTower(u); scene.remove(u.mesh); units.splice(i, 1);
+                }
+            }
+
+            if (isDragging && selectedTower) {
+                raycaster.setFromCamera(mouse, camera);
+                const pt = new THREE.Vector3();
+                raycaster.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0,1,0), 0), pt);
+                if (pt) {
+                    const arr = dragLine.geometry.attributes.position.array;
+                    arr[0] = selectedTower.position.x; arr[1] = 5.5; arr[2] = selectedTower.position.z;
+                    arr[3] = pt.x; arr[4] = 1; arr[5] = pt.z;
+                    dragLine.geometry.attributes.position.needsUpdate = true; dragLine.visible = true;
+                    dragLine.material.opacity = 0.5 + Math.sin(Date.now()*0.02)*0.3;
+                }
+            } else dragLine.visible = false;
+
+            renderer.render(scene, camera);
+        }
+
+        function hitTower(u) {
+            const t = u.targetTower; const d = t.userData;
+            Sound.play('hit');
+            if (u.owner === d.type) d.count++;
+            else {
+                d.count--;
+                if (d.count <= 0) {
+                    d.count = 5; updateVisuals(t, u.owner); Sound.play('capture');
+                    // Эффект волны
+                    const wave = new THREE.Mesh(new THREE.RingGeometry(3,3.5,32), new THREE.MeshBasicMaterial({color: CONFIG.colors[u.owner], transparent:true, side:THREE.DoubleSide}));
+                    wave.rotation.x = -Math.PI/2; wave.position.copy(t.position); wave.position.y = 0.2; scene.add(wave);
+                    const anim = setInterval(()=>{
+                        wave.scale.multiplyScalar(1.1); wave.material.opacity -= 0.05;
+                        if(wave.material.opacity<=0) { clearInterval(anim); scene.remove(wave); }
+                    }, 30);
+                }
+            }
+            updateHud(t);
+        }
+
+        // --- INPUT HANDLING ---
+        function setupInputs() {
+            const canvas = renderer.domElement;
+            
+            // Mouse
+            canvas.addEventListener('mousedown', (e) => handleInputStart(e.clientX, e.clientY));
+            window.addEventListener('mousemove', (e) => handleInputMove(e.clientX, e.clientY));
+            window.addEventListener('mouseup', handleInputEnd);
+
+            // Touch
+            canvas.addEventListener('touchstart', (e) => {
+                e.preventDefault();
+                handleInputStart(e.touches[0].clientX, e.touches[0].clientY);
+                Sound.init(); // Активация звука при первом касании
+            }, {passive: false});
+            
+            window.addEventListener('touchmove', (e) => {
+                e.preventDefault();
+                handleInputMove(e.touches[0].clientX, e.touches[0].clientY);
+            }, {passive: false});
+            
+            window.addEventListener('touchend', handleInputEnd);
+
+            window.addEventListener('resize', () => {
+                const asp = window.innerWidth/window.innerHeight; const d=35;
+                camera.left=-d*asp; camera.right=d*asp; camera.top=d; camera.bottom=-d;
+                camera.updateProjectionMatrix(); renderer.setSize(window.innerWidth, window.innerHeight);
+            });
+        }
+
+        function handleInputStart(x, y) {
+            if(!isGameRunning) return;
+            updateMouse(x, y);
+            raycaster.setFromCamera(mouse, camera);
+            const hits = raycaster.intersectObjects(scene.children, true);
+            for(let h of hits) {
+                let o = h.object;
+                while(o) { 
+                    if(o.userData.type === 'player') { 
+                        selectedTower = o; isDragging = true; Sound.play('select'); return; 
+                    } 
+                    o = o.parent; 
+                }
+            }
+        }
+
+        function handleInputMove(x, y) {
+            updateMouse(x, y);
+        }
+
+        function handleInputEnd() {
+            if(isDragging && selectedTower) {
+                raycaster.setFromCamera(mouse, camera);
+                const hits = raycaster.intersectObjects(scene.children, true);
+                let target = null;
+                for(let h of hits) {
+                    let o = h.object;
+                    while(o) { if(o.userData.type) { target=o; break; } o = o.parent; }
+                    if(target) break;
+                }
+                if(target) sendTroops(selectedTower, target);
+            }
+            isDragging = false; selectedTower = null;
+        }
+
+        function updateMouse(x, y) {
+            mouse.x = (x / window.innerWidth) * 2 - 1;
+            mouse.y = -(y / window.innerHeight) * 2 + 1;
+        }
+
+    </script>
+</body>
+</html>
